@@ -18,7 +18,23 @@ class NavigationController extends Controller
     public function dashboard()
     {
         $user = auth()->user();
-        $isAdmin = $user && $user->isAdmin();
+
+        if (! $user) {
+            $problemCount = 0;
+            $taskCount = 0;
+            try {
+                $problemCount = \App\Models\JudgeProblem::count();
+                $taskCount = \App\Models\LabTask::count();
+            } catch (\Throwable $e) {}
+
+            return view('welcome', [
+                'problemCount' => $problemCount,
+                'taskCount'    => $taskCount,
+                'masterIp'     => SystemTelemetryService::getHostIp(),
+            ]);
+        }
+
+        $isAdmin = $user->isAdmin();
 
         $activities = collect([]);
         try {
