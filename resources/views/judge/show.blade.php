@@ -4,6 +4,273 @@
 
 @section('content')
 <style>
+    .code-editor-shell {
+        --editor-bg: #0c111b;
+        --editor-surface: #121a27;
+        --editor-border: #283548;
+        --editor-text: #d7e0ed;
+        --editor-muted: #8290a4;
+        --editor-gutter: #0a0f18;
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--editor-border);
+        border-radius: 0.85rem;
+        background: var(--editor-bg);
+        color: var(--editor-text);
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+    }
+    .code-editor-shell[data-theme="light"] {
+        --editor-bg: #fbfcfe;
+        --editor-surface: #f0f3f8;
+        --editor-border: #d7dee8;
+        --editor-text: #253247;
+        --editor-muted: #718096;
+        --editor-gutter: #f2f5f9;
+    }
+    .code-editor-shell:not(.is-enhanced) .code-editor-gutter,
+    .code-editor-shell:not(.is-enhanced) .code-editor-active-line,
+    .code-editor-shell:not(.is-enhanced) .code-editor-highlight,
+    .code-editor-shell:not(.is-enhanced) .code-editor-suggestions { display: none; }
+    .code-editor-toolbar,
+    .code-editor-statusbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        min-height: 2.75rem;
+        padding: 0.45rem 0.8rem;
+        background: var(--editor-surface);
+    }
+    .code-editor-toolbar { border-bottom: 1px solid var(--editor-border); }
+    .code-editor-statusbar {
+        min-height: 2.35rem;
+        border-top: 1px solid var(--editor-border);
+        color: var(--editor-muted);
+        font-size: var(--font-size-xs);
+    }
+    .code-editor-toolbar-title,
+    .code-editor-toolbar-actions,
+    .code-editor-status-group {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+    }
+    .code-editor-toolbar-title { font-size: var(--font-size-sm); font-weight: 700; }
+    .code-editor-toolbar-language {
+        padding: 0.18rem 0.45rem;
+        border: 1px solid var(--editor-border);
+        border-radius: 0.35rem;
+        color: var(--editor-muted);
+        font-size: var(--font-size-xs);
+        font-weight: 600;
+    }
+    .code-editor-language-dot {
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 50%;
+        background: #61afef;
+        box-shadow: 0 0 0 3px rgba(97, 175, 239, 0.15);
+    }
+    .code-editor-toolbar-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.35rem 0.55rem;
+        border: 1px solid transparent;
+        border-radius: 0.45rem;
+        background: transparent;
+        color: var(--editor-muted);
+        font: inherit;
+        font-size: var(--font-size-xs);
+        cursor: pointer;
+    }
+    .code-editor-toolbar-button:hover,
+    .code-editor-toolbar-button:focus-visible {
+        border-color: var(--editor-border);
+        color: var(--editor-text);
+        outline: none;
+    }
+    .code-editor-toolbar kbd {
+        padding: 0.08rem 0.28rem;
+        border: 1px solid var(--editor-border);
+        border-radius: 0.25rem;
+        color: var(--editor-muted);
+        font: inherit;
+    }
+    .code-editor-search {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.55rem 0.75rem;
+        border-bottom: 1px solid var(--editor-border);
+        background: var(--editor-surface);
+    }
+    .code-editor-search[hidden] { display: none; }
+    .code-editor-search input {
+        min-width: 0;
+        width: 100%;
+        padding: 0.4rem 0.55rem;
+        border: 1px solid var(--editor-border);
+        border-radius: 0.4rem;
+        background: var(--editor-bg);
+        color: var(--editor-text);
+        font: inherit;
+        font-size: var(--font-size-xs);
+    }
+    .code-editor-search-count { min-width: 4.5rem; color: var(--editor-muted); font-size: var(--font-size-xs); text-align: center; }
+    .code-editor-viewport {
+        position: relative;
+        height: 31rem;
+        overflow: hidden;
+        background: var(--editor-bg);
+    }
+    .code-editor-gutter {
+        position: absolute;
+        z-index: 3;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 3.4rem;
+        overflow: hidden;
+        padding: 1rem 0.75rem 1rem 0.25rem;
+        background: var(--editor-gutter);
+        color: var(--editor-muted);
+        font: 0.88rem/1.55 Consolas, 'Courier New', monospace;
+        text-align: right;
+        user-select: none;
+    }
+    .code-editor-gutter-lines { display: block; will-change: transform; }
+    .code-editor-active-line {
+        position: absolute;
+        z-index: 0;
+        top: 0;
+        right: 0;
+        left: 3.4rem;
+        height: 1.55em;
+        border-left: 2px solid rgba(96, 165, 250, 0.65);
+        background: rgba(96, 165, 250, 0.08);
+        pointer-events: none;
+        will-change: transform;
+    }
+    .code-editor-shell[data-theme="light"] .code-editor-active-line {
+        border-left-color: rgba(37, 99, 235, 0.6);
+        background: rgba(37, 99, 235, 0.07);
+    }
+    .code-editor-highlight {
+        position: absolute;
+        z-index: 1;
+        top: 0;
+        left: 0;
+        min-width: 100%;
+        margin: 0;
+        padding: 1rem 1rem 1rem 4.25rem;
+        overflow: visible;
+        color: var(--editor-text);
+        font: 0.88rem/1.55 Consolas, 'Courier New', monospace;
+        white-space: pre;
+        pointer-events: none;
+        tab-size: 4;
+        will-change: transform;
+    }
+    .code-editor-highlight code { font: inherit; }
+    .code-editor-highlight .token-keyword { color: #c792ea; }
+    .code-editor-highlight .token-type { color: #82aaff; }
+    .code-editor-highlight .token-builtin { color: #82aaff; }
+    .code-editor-highlight .token-function { color: #82aaff; }
+    .code-editor-highlight .token-string { color: #c3e88d; }
+    .code-editor-highlight .token-number { color: #f78c6c; }
+    .code-editor-highlight .token-comment { color: #718096; font-style: italic; }
+    .code-editor-highlight .token-preprocessor { color: #ffcb6b; }
+    .code-editor-highlight .token-constant { color: #ff9cac; }
+    .code-editor-highlight .token-operator { color: #89ddff; }
+    .code-editor-highlight .code-search-match {
+        border-radius: 0.15rem;
+        background: rgba(245, 158, 11, 0.32);
+        color: inherit;
+    }
+    .code-editor-highlight .code-search-match.is-active {
+        background: rgba(245, 158, 11, 0.65);
+        outline: 1px solid rgba(245, 158, 11, 0.8);
+    }
+    #code.code-editor-field {
+        position: absolute;
+        z-index: 2;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        margin: 0;
+        padding: 1rem 1rem 1rem 4.25rem;
+        resize: none;
+        overflow: auto;
+        border: 0;
+        border-radius: 0;
+        outline: none;
+        background: transparent;
+        box-shadow: none;
+        color: var(--editor-text);
+        caret-color: #f8fafc;
+        font: 0.88rem/1.55 Consolas, 'Courier New', monospace;
+        white-space: pre;
+        tab-size: 4;
+    }
+    #code.code-editor-field:focus {
+        border: 0;
+        outline: none;
+        background: transparent;
+        box-shadow: none;
+    }
+    .code-editor-shell.is-enhanced #code.code-editor-field {
+        color: transparent;
+        -webkit-text-fill-color: transparent;
+    }
+    #code.code-editor-field::selection { background: rgba(96, 165, 250, 0.32); }
+    .code-editor-shell[data-theme="light"] #code.code-editor-field { caret-color: #1e293b; }
+    .code-editor-suggestions {
+        position: absolute;
+        z-index: 5;
+        display: none;
+        width: min(24rem, calc(100% - 1rem));
+        max-height: 15rem;
+        overflow-y: auto;
+        padding: 0.3rem;
+        border: 1px solid var(--editor-border);
+        border-radius: 0.55rem;
+        background: var(--editor-surface);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+    .code-editor-suggestions.is-open { display: block; }
+    .code-editor-suggestion {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        width: 100%;
+        padding: 0.55rem 0.65rem;
+        border: 0;
+        border-radius: 0.35rem;
+        background: transparent;
+        color: var(--editor-text);
+        text-align: left;
+        cursor: pointer;
+    }
+    .code-editor-suggestion[aria-selected="true"],
+    .code-editor-suggestion:hover { background: rgba(100, 116, 139, 0.22); }
+    .code-editor-suggestion-label {
+        font-family: Consolas, 'Courier New', monospace;
+        font-weight: 700;
+    }
+    .code-editor-suggestion-detail {
+        color: var(--editor-muted);
+        font-size: var(--font-size-xs);
+        text-align: right;
+    }
+    .code-editor-status-group strong { color: var(--editor-text); font-weight: 600; }
+    @media (max-width: 640px) {
+        .code-editor-status-shortcuts { display: none; }
+        .code-editor-viewport { height: 25rem; }
+        .code-editor-toolbar, .code-editor-statusbar { padding-right: 0.55rem; padding-left: 0.55rem; }
+    }
     .problem-statement { white-space: normal; }
     .problem-statement p { margin: 0 0 0.65rem; }
     .problem-statement p:empty { display: none; }
@@ -129,7 +396,43 @@
                 </select>
 
                 <label for="code" class="form-label">Source code</label>
-                <textarea id="code" name="code" class="form-textarea" rows="20" required maxlength="64000" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" style="font-family: Consolas, 'Courier New', monospace; resize: vertical;">{{ old('code') }}</textarea>
+                <div class="code-editor-shell" id="codeEditor" data-theme="dark">
+                    <div class="code-editor-toolbar">
+                        <div class="code-editor-toolbar-title">
+                            <span class="code-editor-language-dot" aria-hidden="true"></span>
+                            <span>Code editor</span>
+                            <strong class="code-editor-toolbar-language" data-editor-language>C++17</strong>
+                        </div>
+                        <div class="code-editor-toolbar-actions">
+                            <button class="code-editor-toolbar-button" type="button" data-search-toggle>
+                                Find <kbd>Ctrl F</kbd>
+                            </button>
+                            <button class="code-editor-toolbar-button" type="button" data-theme-toggle aria-pressed="false">Light theme</button>
+                        </div>
+                    </div>
+                    <div class="code-editor-search" data-editor-search hidden>
+                        <input id="editorSearch" type="search" aria-label="Find in source code" placeholder="Find in code">
+                        <button class="code-editor-toolbar-button" type="button" data-search-previous aria-label="Previous match">↑</button>
+                        <button class="code-editor-toolbar-button" type="button" data-search-next aria-label="Next match">↓</button>
+                        <span class="code-editor-search-count" data-search-count aria-live="polite"></span>
+                        <button class="code-editor-toolbar-button" type="button" data-search-close aria-label="Close search">×</button>
+                    </div>
+                    <div class="code-editor-viewport">
+                        <div class="code-editor-gutter" aria-hidden="true"><span class="code-editor-gutter-lines" id="codeGutter">1</span></div>
+                        <div class="code-editor-active-line" id="codeActiveLine" aria-hidden="true"></div>
+                        <pre class="code-editor-highlight" id="codeHighlight" aria-hidden="true"><code id="codeHighlightContent"></code></pre>
+                        <textarea id="code" name="code" class="form-textarea code-editor-field" rows="20" required maxlength="64000" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="codeSuggestions" aria-describedby="codeEditorHelp">{{ old('code') }}</textarea>
+                        <div id="codeSuggestions" class="code-editor-suggestions" role="listbox" aria-label="Code suggestions"></div>
+                    </div>
+                    <div class="code-editor-statusbar" role="status" aria-live="off">
+                        <div class="code-editor-status-group">
+                            <strong data-status-language>C++17</strong>
+                            <span id="editorPosition">Ln 1, Col 1</span>
+                            <span id="editorLines">1 line</span>
+                        </div>
+                        <span class="code-editor-status-shortcuts" id="codeEditorHelp">Ctrl+Space complete · Ctrl+/ comment · Tab indent</span>
+                    </div>
+                </div>
                 <p style="font-size: var(--font-size-xs); color: var(--text-muted); margin: 0;">Maximum 64 KB. Code is sent only to a configured isolated Windows VM runner; it is never executed directly by the web server.</p>
 
                 <button class="btn btn-primary" type="submit" data-submit-button {{ $problem->testCases->isEmpty() || $isUpcoming || $isEnded ? 'disabled' : '' }}>
@@ -139,6 +442,7 @@
         </section>
     </div>
 </div>
+<script src="{{ asset('js/judge-editor.js') }}" defer></script>
 @if(!$canCopyPaste)
 <script>
     (() => {
