@@ -36,7 +36,16 @@ class LocalJudgeTest extends TestCase
             ->assertOk()
             ->assertSee('Read two integers and print their sum.')
             ->assertSee('2 3')
-            ->assertSee('Submit Code');
+            ->assertSee('Submit Code')
+            ->assertSee('aria-autocomplete="list"', false)
+            ->assertSee('codeSuggestions')
+            ->assertSee('js/judge-editor.js')
+            ->assertSee('id="codeHighlight"', false)
+            ->assertSee('id="codeGutter"', false)
+            ->assertSee('id="codeActiveLine"', false)
+            ->assertSee('id="editorSearch"', false)
+            ->assertSee('data-search-toggle', false)
+            ->assertSee('data-theme-toggle', false);
     }
 
     public function test_student_problem_page_renders_encoded_safe_html_and_strips_scripts(): void
