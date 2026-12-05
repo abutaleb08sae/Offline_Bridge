@@ -14,7 +14,7 @@ class LabSubmissionTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_student_can_view_submission_page_from_both_routes(): void
+    public function test_guest_can_view_submission_page_from_both_routes(): void
     {
         LabTask::create([
             'title' => 'Routing Lab',
@@ -32,7 +32,25 @@ class LabSubmissionTest extends TestCase
         $this->get('/labs/submit')
             ->assertOk()
             ->assertSee('Routing Lab')
-            ->assertSee('Submit');
+            ->assertSee('Submit')
+            ->assertSee('class="standalone-page"', false)
+            ->assertDontSee('<aside class="sidebar" id="mainSidebar">', false);
+    }
+
+    public function test_authenticated_student_sees_submission_page_inside_app_layout(): void
+    {
+        $student = User::factory()->create();
+
+        $this->actingAs($student)
+            ->get('/labs/submit')
+            ->assertOk()
+            ->assertSee('id="mainSidebar"', false)
+            ->assertSee('Dashboard')
+            ->assertSee('Local Judge / Online Judge')
+            ->assertSee('Lab Tasks & Files', false)
+            ->assertSee('Submissions')
+            ->assertSee('Lab Solution Submission Portal')
+            ->assertDontSee('class="standalone-page"', false);
     }
 
     public function test_submission_file_is_saved_and_linked_to_authenticated_user(): void

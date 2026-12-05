@@ -1,3 +1,7 @@
+@auth
+    @section('title', 'Submit Lab Solution')
+    @section('content')
+@else
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
 <head>
@@ -42,9 +46,14 @@
             </span>
         </div>
     </header>
+@endauth
 
+@guest
     <!-- Main Content Container -->
     <main style="max-width: 720px; width: 100%; margin: 0 auto; flex: 1;">
+@else
+    <div style="max-width: 720px; width: 100%; margin: 0 auto; flex: 1;">
+@endguest
 
         <!-- Success Alert Banner -->
         @if(session('success'))
@@ -206,12 +215,16 @@
                 <span>Need assignment topologies? Download lab task files here</span>
             </a>
         </div>
+@guest
     </main>
 
     <!-- Footer -->
     <footer style="max-width: 720px; width: 100%; margin: var(--space-8) auto 0; text-align: center; font-size: var(--font-size-xs); color: var(--text-muted); border-top: 1px solid var(--border-color); padding-top: var(--space-4);">
         OfflineBridge LAN Lab System &bull; Master Host Wi-Fi Gateway &bull; Zero External Dependencies
     </footer>
+@else
+    </div>
+@endguest
 
     <!-- Interactive Client Validation & Dropzone Script (Vanilla JS) -->
     <script>
@@ -288,5 +301,10 @@
     </script>
     @include('partials.auth_sync')
     @include('partials.tab_guard')
+@guest
 </body>
 </html>
+@else
+    @endsection
+    @include('layouts.app')
+@endguest
