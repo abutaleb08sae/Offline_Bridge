@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\CopyPastePermission;
 use App\Models\JudgeProblem;
 use App\Models\ProblemBlock;
+use App\Models\TabPolicySchedule;
 use App\Models\TabViolation;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AdminCopyPasteControlController extends Controller
@@ -37,8 +41,8 @@ class AdminCopyPasteControlController extends Controller
             ->latest()
             ->paginate(25);
         $tabViolations = TabViolation::with(['user:id,name'])
+            ->where('is_blocked', true)
             ->latest()
-            ->take(50)
             ->get();
 
         return view('admin.copy-paste-control', [
@@ -48,7 +52,54 @@ class AdminCopyPasteControlController extends Controller
             'activeBlockCount' => ProblemBlock::activePairCount(),
             'tabViolations' => $tabViolations,
             'activeTabBlockCount' => TabViolation::activeUserCount(),
+            'tabPolicySchedule' => TabPolicySchedule::current(),
+            'isTabPolicyRelaxed' => TabPolicySchedule::isRelaxedNow(),
         ]);
+    }
+
+    public function setTabPolicyWindow(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'preset' => ['nullable', 'string', Rule::in(['30', '60', '120'])],
+            'starts_at' => ['required_without:preset', 'nullable', 'date_format:Y-m-d\TH:i'],
+            'ends_at' => ['required_without:preset', 'nullable', 'date_format:Y-m-d\TH:i'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $timezone = config('app.timezone');
+        $startsAt = isset($validated['preset'])
+            ? now($timezone)
+            : Carbon::createFromFormat('Y-m-d\TH:i', $validated['starts_at'], $timezone);
+        $endsAt = isset($validated['preset'])
+            ? $startsAt->copy()->addMinutes((int) $validated['preset'])
+            : Carbon::createFromFormat('Y-m-d\TH:i', $validated['ends_at'], $timezone);
+
+        if ($endsAt->lessThanOrEqualTo($startsAt)) {
+            throw ValidationException::withMessages([
+                'ends_at' => 'The end time must be after the start time.',
+            ]);
+        }
+
+        TabPolicySchedule::create([
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+            'reason' => $validated['reason'] ?? null,
+            'created_by' => $request->user()->id,
+        ]);
+
+        return redirect()->route('admin.copy-paste-control')
+            ->with('success', 'Tab policy relaxation window scheduled.');
+    }
+
+    public function clearTabPolicyWindow(): RedirectResponse
+    {
+        $schedule = TabPolicySchedule::current();
+        if ($schedule) {
+            $schedule->update(['ends_at' => now(config('app.timezone'))]);
+        }
+
+        return redirect()->route('admin.copy-paste-control')
+            ->with('success', 'Tab policy relaxation window ended. Strict blocking is active.');
     }
 
     public function toggleProblemPermission(Request $request, User $user, JudgeProblem $problem): JsonResponse|RedirectResponse

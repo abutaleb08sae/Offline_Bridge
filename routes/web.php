@@ -31,6 +31,9 @@ Route::get('/files', [LabTaskController::class, 'index'])
 Route::post('/tab-violations', [TabViolationController::class, 'store'])
     ->middleware('auth')
     ->name('tab-violations.store');
+Route::get('/tab-policy-window', [TabViolationController::class, 'policyWindow'])
+    ->middleware('auth')
+    ->name('tab-policy-window');
 
 Route::get('/login', [LoginController::class, 'create'])->name('login');
 Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:10,1')->name('login.store');
@@ -44,6 +47,10 @@ Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')-
 Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('/admin/copy-paste-control', [AdminCopyPasteControlController::class, 'index'])
         ->name('admin.copy-paste-control');
+    Route::post('/admin/copy-paste-control/tab-window', [AdminCopyPasteControlController::class, 'setTabPolicyWindow'])
+        ->name('admin.copy-paste-control.tab-window');
+    Route::post('/admin/copy-paste-control/tab-window/clear', [AdminCopyPasteControlController::class, 'clearTabPolicyWindow'])
+        ->name('admin.copy-paste-control.tab-window.clear');
     Route::post('/admin/copy-paste-control/users/{user}/problems/{problem}/toggle', [AdminCopyPasteControlController::class, 'toggleProblemPermission'])
         ->whereNumber('user')
         ->whereNumber('problem')

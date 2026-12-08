@@ -1,17 +1,52 @@
 @if(auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->isTabBlocked())
+@php
+    $tabPolicySchedule = \App\Models\TabPolicySchedule::current();
+    $isTabPolicyRelaxed = \App\Models\TabPolicySchedule::isRelaxedNow();
+    $activeRelaxationWindow = $tabPolicySchedule ? [
+        'starts_at' => $tabPolicySchedule->starts_at?->toISOString(),
+        'ends_at' => $tabPolicySchedule->ends_at?->toISOString(),
+    ] : null;
+@endphp
 <script>
     (() => {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
         if (!csrfToken) return;
 
         const reportUrl = @json(route('tab-violations.store'));
+        const policyWindowUrl = @json(route('tab-policy-window'));
         const userId = {{ (int) auth()->id() }};
         const isJudgePage = {{ request()->routeIs('judge.*') ? 'true' : 'false' }};
-        const tabId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+        const isTabPolicyRelaxed = @json($isTabPolicyRelaxed);
+        const initialPolicyServerNow = @json(now(config('app.timezone'))->toISOString());
+        let policyClockOffsetMs = Date.parse(initialPolicyServerNow) - Date.now();
+        let activeRelaxationWindow = @json($activeRelaxationWindow);
+        let relaxationStartsAt = activeRelaxationWindow ? Date.parse(activeRelaxationWindow.starts_at || '') : NaN;
+        let relaxationEndsAt = activeRelaxationWindow ? Date.parse(activeRelaxationWindow.ends_at || '') : NaN;
+        let tabPolicyRelaxed = isTabPolicyRelaxed;
+        let policyBoundaryTimer = null;
+        const createTabId = () => (window.crypto && typeof window.crypto.randomUUID === 'function')
             ? window.crypto.randomUUID()
             : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const tabIdStorageKey = `ob_tab_id_${userId}`;
+        const navigationGraceStorageKey = `ob_navigation_grace_${userId}`;
+        let tabId;
+        let navigationGraceUntil = 0;
+        try {
+            tabId = sessionStorage.getItem(tabIdStorageKey);
+            if (!tabId) {
+                tabId = createTabId();
+                sessionStorage.setItem(tabIdStorageKey, tabId);
+            }
+            navigationGraceUntil = Number(sessionStorage.getItem(navigationGraceStorageKey)) || 0;
+        } catch (e) {
+            tabId = createTabId();
+        }
         const channelName = `ob_single_tab_user_${userId}`;
-        const storageSignalKey = `ob_tab_signal_${userId}`;
+        const heartbeatStoragePrefix = `ob_tab_heartbeat_${userId}_`;
+        const heartbeatStorageKey = `${heartbeatStoragePrefix}${tabId}`;
+        const heartbeatIntervalMs = 1000;
+        const heartbeatFreshnessMs = 5000;
+        const navigationGraceMs = 2500;
 
         let isUnloading = false;
         let navigatingUntil = 0;
@@ -22,6 +57,18 @@
         let retryButtonEl = null;
         let lastType = null;
         let lastDetails = null;
+        let lastHeartbeatAt = 0;
+        let lastHeartbeatVisible = false;
+        let heartbeatTimer = null;
+        const peerHeartbeats = new Map();
+
+        const markSameTabNavigation = () => {
+            navigatingUntil = Date.now() + 5000;
+            navigationGraceUntil = Date.now() + navigationGraceMs;
+            try {
+                sessionStorage.setItem(navigationGraceStorageKey, String(navigationGraceUntil));
+            } catch (e) {}
+        };
 
         const isAuthorizedPdfLink = (anchor) => {
             if (!anchor || anchor.getAttribute('data-allow-new-tab') !== 'true') {
@@ -78,7 +125,8 @@
         };
 
         const reportViolation = async (violationType, details) => {
-            if (violationTriggered) return;
+            syncTabPolicyWindow();
+            if (violationTriggered || tabPolicyRelaxed) return;
             violationTriggered = true;
             lastType = violationType;
             lastDetails = details;
@@ -101,6 +149,10 @@
                     })
                 });
                 const result = await response.json();
+                if (response.ok && result.status === 'relaxed') {
+                    window.location.reload();
+                    return;
+                }
                 if (!response.ok || result.blocked !== true) {
                     throw new Error('Server did not confirm block.');
                 }
@@ -116,7 +168,8 @@
 
         // 1. Intercept clicks on links (allow ONLY explicitly authorized Judge PDF links in new tab)
         document.addEventListener('click', (event) => {
-            if (violationTriggered) return;
+            syncTabPolicyWindow();
+            if (violationTriggered || tabPolicyRelaxed) return;
             const anchor = event.target.closest('a[href]');
             if (!anchor) return;
 
@@ -138,14 +191,15 @@
             try {
                 const targetUrl = new URL(anchor.href, window.location.origin);
                 if (targetUrl.origin === window.location.origin) {
-                    navigatingUntil = Date.now() + 5000;
+                    markSameTabNavigation();
                 }
             } catch (e) {}
         }, true);
 
         // 2. Intercept middle-click (auxclick)
         document.addEventListener('auxclick', (event) => {
-            if (violationTriggered || event.button !== 1) return;
+            syncTabPolicyWindow();
+            if (violationTriggered || tabPolicyRelaxed || event.button !== 1) return;
             const anchor = event.target.closest('a[href]');
             if (anchor && isAuthorizedPdfLink(anchor)) {
                 authorizedPdfUntil = Date.now() + 8000;
@@ -158,12 +212,14 @@
 
         // 3. Same-tab form submission exemption
         document.addEventListener('submit', () => {
+            markSameTabNavigation();
             navigatingUntil = Date.now() + 8000;
         }, true);
 
         // 4. Intercept new-tab / tab-switch keyboard shortcuts
         document.addEventListener('keydown', (event) => {
-            if (violationTriggered || event.repeat) return;
+            syncTabPolicyWindow();
+            if (violationTriggered || tabPolicyRelaxed || event.repeat) return;
             if (!(event.ctrlKey || event.metaKey)) return;
 
             const key = (event.key || '').toLowerCase();
@@ -175,7 +231,9 @@
 
         // 5. Detect browser tab switch / '+' New Tab via visibilitychange
         document.addEventListener('visibilitychange', () => {
-            if (violationTriggered) return;
+            syncTabPolicyWindow();
+            if (!tabPolicyRelaxed) sendHeartbeat();
+            if (violationTriggered || tabPolicyRelaxed) return;
 
             if (document.visibilityState === 'hidden') {
                 if (isUnloading || Date.now() < navigatingUntil) return;
@@ -198,7 +256,8 @@
         if (isJudgePage) {
             window.addEventListener('blur', () => {
                 window.setTimeout(() => {
-                    if (violationTriggered || isUnloading || Date.now() < navigatingUntil) return;
+                    syncTabPolicyWindow();
+                    if (violationTriggered || tabPolicyRelaxed || isUnloading || Date.now() < navigatingUntil) return;
                     if (viewingAuthorizedPdf || Date.now() < authorizedPdfUntil) return;
                     if (document.activeElement && document.activeElement.tagName === 'IFRAME') return;
 
@@ -209,48 +268,193 @@
 
         // 7. Real-time single-tab lock across all OfflineBridge tabs (BroadcastChannel + localStorage fallback)
         let bc = null;
-        const handlePeerSignal = (msg) => {
-            if (!msg || msg.id === tabId || violationTriggered) return;
+        const isFreshVisibleHeartbeat = (msg) => {
+            const timestamp = Number(msg.ts);
+            return msg.visible === true
+                && Number.isFinite(timestamp)
+                && Date.now() - timestamp >= 0
+                && Date.now() - timestamp <= heartbeatFreshnessMs;
+        };
 
-            if (msg.type === 'TAB_HELLO') {
-                if (isUnloading || Date.now() < navigatingUntil) return;
-                if (bc) {
-                    bc.postMessage({ type: 'TAB_CONFLICT', id: tabId });
-                }
-                try {
-                    localStorage.setItem(storageSignalKey, JSON.stringify({ type: 'TAB_CONFLICT', id: tabId, ts: Date.now() }));
-                } catch (e) {}
-                reportViolation('duplicate_tab', 'Opened a second OfflineBridge browser tab simultaneously.');
-            } else if (msg.type === 'TAB_CONFLICT') {
-                reportViolation('duplicate_tab', 'Another OfflineBridge browser tab is already active.');
+        const handlePeerSignal = (msg) => {
+            syncTabPolicyWindow();
+            if (tabPolicyRelaxed || !msg || !msg.id || msg.id === tabId) return;
+
+            if (msg.type === 'TAB_INACTIVE') {
+                peerHeartbeats.delete(msg.id);
+                return;
             }
+
+            if (msg.type !== 'TAB_HEARTBEAT') return;
+            if (!isFreshVisibleHeartbeat(msg)) {
+                peerHeartbeats.delete(msg.id);
+                return;
+            }
+
+            peerHeartbeats.set(msg.id, Number(msg.ts));
+            const localHeartbeatIsFresh = lastHeartbeatVisible
+                && Date.now() - lastHeartbeatAt <= heartbeatFreshnessMs;
+            if (violationTriggered
+                || isUnloading
+                || document.visibilityState !== 'visible'
+                || !localHeartbeatIsFresh
+                || Date.now() < navigationGraceUntil) return;
+
+            reportViolation('duplicate_tab', 'Opened a second OfflineBridge browser tab simultaneously.');
         };
 
         if (typeof BroadcastChannel === 'function') {
             bc = new BroadcastChannel(channelName);
             bc.onmessage = (event) => handlePeerSignal(event.data);
-            bc.postMessage({ type: 'TAB_HELLO', id: tabId });
         }
 
+        const sendHeartbeat = () => {
+            if (isUnloading || tabPolicyRelaxed) return;
+            const message = {
+                type: 'TAB_HEARTBEAT',
+                id: tabId,
+                visible: document.visibilityState === 'visible',
+                ts: Date.now()
+            };
+            lastHeartbeatAt = message.ts;
+            lastHeartbeatVisible = message.visible;
+            try {
+                localStorage.setItem(heartbeatStorageKey, JSON.stringify(message));
+            } catch (e) {}
+            if (bc) bc.postMessage(message);
+        };
+
         window.addEventListener('storage', (event) => {
-            if (event.key !== storageSignalKey || !event.newValue) return;
+            if (!event.key || !event.key.startsWith(heartbeatStoragePrefix)) return;
+            if (!event.newValue) {
+                peerHeartbeats.delete(event.key.slice(heartbeatStoragePrefix.length));
+                return;
+            }
             try {
                 handlePeerSignal(JSON.parse(event.newValue));
             } catch (e) {}
         });
 
+        const syncTabPolicyWindow = () => {
+            const now = Date.now() + policyClockOffsetMs;
+            const shouldRelax = Number.isFinite(relaxationStartsAt)
+                && Number.isFinite(relaxationEndsAt)
+                && now >= relaxationStartsAt
+                && now < relaxationEndsAt;
+
+            if (shouldRelax === tabPolicyRelaxed) return;
+            tabPolicyRelaxed = shouldRelax;
+
+            if (tabPolicyRelaxed) {
+                if (heartbeatTimer) {
+                    window.clearInterval(heartbeatTimer);
+                    heartbeatTimer = null;
+                }
+                const inactive = { type: 'TAB_INACTIVE', id: tabId, ts: Date.now() };
+                if (bc) bc.postMessage(inactive);
+                try {
+                    localStorage.removeItem(heartbeatStorageKey);
+                } catch (e) {}
+                return;
+            }
+
+            if (document.visibilityState === 'hidden'
+                && !isUnloading
+                && Date.now() >= navigatingUntil
+                && Date.now() >= authorizedPdfUntil) {
+                reportViolation('tab_switched', 'Browser tab remained hidden when strict tab blocking resumed.');
+                return;
+            }
+
+            sendHeartbeat();
+            if (!heartbeatTimer) {
+                heartbeatTimer = window.setInterval(sendHeartbeat, heartbeatIntervalMs);
+            }
+        };
+
+        const schedulePolicyBoundaryCheck = () => {
+            if (policyBoundaryTimer) {
+                window.clearTimeout(policyBoundaryTimer);
+                policyBoundaryTimer = null;
+            }
+            const now = Date.now() + policyClockOffsetMs;
+            const nextBoundary = [relaxationStartsAt, relaxationEndsAt]
+                .filter((boundary) => Number.isFinite(boundary) && boundary > now)
+                .sort((left, right) => left - right)[0];
+            if (!Number.isFinite(nextBoundary)) return;
+
+            const delay = Math.min(nextBoundary - now, 2147483647);
+            policyBoundaryTimer = window.setTimeout(() => {
+                policyBoundaryTimer = null;
+                syncTabPolicyWindow();
+                schedulePolicyBoundaryCheck();
+            }, delay);
+        };
+
+        const refreshPolicyWindow = async () => {
+            try {
+                const response = await fetch(policyWindowUrl, {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' }
+                });
+                if (!response.ok) throw new Error('Could not refresh tab policy window.');
+                const policy = await response.json();
+                policyClockOffsetMs = Date.parse(policy.server_now) - Date.now();
+                activeRelaxationWindow = policy.active_relaxation_window;
+                relaxationStartsAt = activeRelaxationWindow ? Date.parse(activeRelaxationWindow.starts_at || '') : NaN;
+                relaxationEndsAt = activeRelaxationWindow ? Date.parse(activeRelaxationWindow.ends_at || '') : NaN;
+                syncTabPolicyWindow();
+                schedulePolicyBoundaryCheck();
+            } catch (error) {
+                console.error('Tab policy window refresh failed.', error);
+            }
+        };
+
+        if (!tabPolicyRelaxed) sendHeartbeat();
         try {
-            localStorage.setItem(storageSignalKey, JSON.stringify({ type: 'TAB_HELLO', id: tabId, ts: Date.now() }));
+            for (let index = 0; index < localStorage.length; index += 1) {
+                const key = localStorage.key(index);
+                if (!key || !key.startsWith(heartbeatStoragePrefix) || key === heartbeatStorageKey) continue;
+                const value = localStorage.getItem(key);
+                if (value) handlePeerSignal(JSON.parse(value));
+            }
         } catch (e) {}
+        if (!tabPolicyRelaxed) {
+            heartbeatTimer = window.setInterval(sendHeartbeat, heartbeatIntervalMs);
+        }
 
         const markUnloading = () => {
             isUnloading = true;
-            if (bc) {
-                try { bc.close(); } catch (e) {}
+            navigationGraceUntil = Date.now() + navigationGraceMs;
+            try {
+                sessionStorage.setItem(navigationGraceStorageKey, String(navigationGraceUntil));
+            } catch (e) {}
+            if (heartbeatTimer) {
+                window.clearInterval(heartbeatTimer);
+                heartbeatTimer = null;
+            }
+            const inactive = { type: 'TAB_INACTIVE', id: tabId, ts: Date.now() };
+            if (bc) bc.postMessage(inactive);
+            try {
+                localStorage.removeItem(heartbeatStorageKey);
+            } catch (e) {}
+        };
+        const resumeFromBackForwardCache = () => {
+            isUnloading = false;
+            syncTabPolicyWindow();
+            if (tabPolicyRelaxed) return;
+            sendHeartbeat();
+            if (!heartbeatTimer) {
+                heartbeatTimer = window.setInterval(sendHeartbeat, heartbeatIntervalMs);
             }
         };
         window.addEventListener('beforeunload', markUnloading);
         window.addEventListener('pagehide', markUnloading);
+        window.addEventListener('pageshow', resumeFromBackForwardCache);
+        syncTabPolicyWindow();
+        schedulePolicyBoundaryCheck();
+        window.setInterval(refreshPolicyWindow, 5000);
+        refreshPolicyWindow();
     })();
 </script>
 @endif

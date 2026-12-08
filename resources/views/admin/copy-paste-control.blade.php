@@ -16,6 +16,77 @@
         </div>
     @endif
 
+    @php
+        $tabPolicySchedule = $tabPolicySchedule ?? \App\Models\TabPolicySchedule::current();
+        $isTabPolicyRelaxed = $isTabPolicyRelaxed ?? \App\Models\TabPolicySchedule::isRelaxedNow();
+    @endphp
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Tab Violation Time Window Control</h2>
+                <p class="card-subtitle">Temporarily allow students to use other browser tabs. Strict blocking resumes automatically at the end time.</p>
+            </div>
+            @if($isTabPolicyRelaxed)
+                @php
+                    $remainingMinutes = max(1, (int) ceil(now(config('app.timezone'))->diffInSeconds($tabPolicySchedule->ends_at) / 60));
+                @endphp
+                <span class="badge" style="background-color: var(--color-warning-bg, #fef3c7); color: var(--color-warning-text, #92400e);">
+                    RELAXED WINDOW ACTIVE — Tab Switching Allowed until {{ $tabPolicySchedule->ends_at->format('h:i A') }} ({{ $remainingMinutes }}m remaining)
+                </span>
+            @else
+                <span class="badge badge-success">STRICT MODE ACTIVE — Tab Switching Blocked</span>
+            @endif
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: var(--space-4); padding: 0 var(--space-4) var(--space-4);">
+            <div style="display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;">
+                @foreach(['30' => 'Pause 30 Mins', '60' => 'Pause 1 Hour', '120' => 'Pause 2 Hours'] as $minutes => $label)
+                    <form action="{{ route('admin.copy-paste-control.tab-window') }}" method="POST">
+                        @csrf
+                        <input type="hidden" name="preset" value="{{ $minutes }}">
+                        <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.7rem; font-size: var(--font-size-xs); border-radius: 999px;">{{ $label }}</button>
+                    </form>
+                @endforeach
+                @if($tabPolicySchedule)
+                    <form action="{{ route('admin.copy-paste-control.tab-window.clear') }}" method="POST">
+                        @csrf
+                        <button type="submit" class="btn btn-primary" style="padding: 0.35rem 0.7rem; font-size: var(--font-size-xs); border-radius: 999px;">End Window &amp; Block Now</button>
+                    </form>
+                @endif
+            </div>
+
+            <form action="{{ route('admin.copy-paste-control.tab-window') }}" method="POST" style="display: flex; align-items: end; gap: var(--space-3); flex-wrap: wrap;">
+                @csrf
+                <div>
+                    <label for="tab-window-start" class="form-label">Start Time</label>
+                    <input id="tab-window-start" name="starts_at" type="datetime-local" class="form-input" required
+                        value="{{ old('starts_at', now(config('app.timezone'))->format('Y-m-d\TH:i')) }}">
+                    @error('starts_at')<span role="alert" style="display: block; color: var(--color-danger-text); font-size: var(--font-size-xs);">{{ $message }}</span>@enderror
+                </div>
+                <div>
+                    <label for="tab-window-end" class="form-label">End Time</label>
+                    <input id="tab-window-end" name="ends_at" type="datetime-local" class="form-input" required
+                        value="{{ old('ends_at', now(config('app.timezone'))->addHour()->format('Y-m-d\TH:i')) }}">
+                    @error('ends_at')<span role="alert" style="display: block; color: var(--color-danger-text); font-size: var(--font-size-xs);">{{ $message }}</span>@enderror
+                </div>
+                <div style="flex: 1; min-width: 180px;">
+                    <label for="tab-window-reason" class="form-label">Optional Note</label>
+                    <input id="tab-window-reason" name="reason" type="text" class="form-input" maxlength="255"
+                        value="{{ old('reason') }}" placeholder="Lab Resource Search / Reference Window">
+                    @error('reason')<span role="alert" style="display: block; color: var(--color-danger-text); font-size: var(--font-size-xs);">{{ $message }}</span>@enderror
+                </div>
+                <button type="submit" class="btn btn-primary" style="padding: 0.45rem 0.85rem;">Apply Schedule</button>
+            </form>
+            @if($tabPolicySchedule?->starts_at && $tabPolicySchedule?->ends_at && ! $isTabPolicyRelaxed && $tabPolicySchedule->starts_at->isFuture() && $tabPolicySchedule->ends_at->isFuture())
+                <p style="margin: 0; color: var(--text-muted); font-size: var(--font-size-xs);">
+                    Next relaxation: {{ $tabPolicySchedule->starts_at->format('M j, Y h:i A') }}–{{ $tabPolicySchedule->ends_at->format('h:i A') }}{{ $tabPolicySchedule->reason ? ' · '.$tabPolicySchedule->reason : '' }}
+                </p>
+            @elseif($isTabPolicyRelaxed && $tabPolicySchedule->reason)
+                <p style="margin: 0; color: var(--text-muted); font-size: var(--font-size-xs);">{{ $tabPolicySchedule->reason }}</p>
+            @endif
+        </div>
+    </section>
+
     <section class="card">
         <div class="card-header">
             <div>
@@ -141,7 +212,7 @@
                                     <form action="{{ route('admin.tab-violations.unblock', $tabViolation) }}" method="POST">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: var(--font-size-xs); border-radius: 999px;">Unblock Student</button>
+                                        <button type="submit" class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: var(--font-size-xs); border-radius: 999px;">Unblock Tab Access</button>
                                     </form>
                                 @else
                                     <span style="color: var(--text-muted);">No action needed</span>
@@ -151,7 +222,7 @@
                     @empty
                         <tr>
                             <td colspan="6" style="text-align: center; padding: var(--space-6); color: var(--text-muted);">
-                                No browser tab policy violations have been recorded.
+                                No students are currently blocked by the browser tab policy.
                             </td>
                         </tr>
                     @endforelse

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\JudgeProblem;
 use App\Models\LabTask;
+use App\Models\TabPolicySchedule;
 use App\Models\TabViolation;
 use App\Models\User;
 use App\Services\LocalJudgeRunner;
@@ -31,7 +32,13 @@ class TabViolationTest extends TestCase
             ->assertOk()
             ->assertSee('data-allow-new-tab="true"', false)
             ->assertSee('/tab-violations', false)
+            ->assertSee('/tab-policy-window', false)
             ->assertSee('BroadcastChannel', false)
+            ->assertSee('refreshPolicyWindow', false)
+            ->assertSee('sessionStorage.getItem(tabIdStorageKey)', false)
+            ->assertSee('TAB_HEARTBEAT', false)
+            ->assertSee('heartbeatFreshnessMs = 5000', false)
+            ->assertSee('navigationGraceMs = 2500', false)
             ->assertSee('visibilitychange', false);
 
         // Standalone submission portal also includes the tab guard
@@ -59,6 +66,64 @@ class TabViolationTest extends TestCase
             ->assertForbidden();
 
         $this->assertDatabaseCount('tab_violations', 0);
+    }
+
+    public function test_relaxed_policy_window_does_not_record_or_block_tab_violations(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        TabPolicySchedule::create([
+            'starts_at' => now()->subMinute(),
+            'ends_at' => now()->addMinute(),
+            'reason' => 'Reference window',
+        ]);
+
+        $this->actingAs($student)
+            ->postJson(route('tab-violations.store'), [
+                'violation_type' => 'tab_switched',
+                'page_url' => '/labs',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'status' => 'relaxed',
+                'blocked' => false,
+            ]);
+
+        $this->assertDatabaseCount('tab_violations', 0);
+        $this->assertDatabaseCount('activity_logs', 0);
+    }
+
+    public function test_policy_window_status_is_available_to_the_student_guard(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $startsAt = now()->subMinute();
+        $endsAt = now()->addMinute();
+        TabPolicySchedule::create([
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+        ]);
+
+        $this->actingAs($student)
+            ->getJson(route('tab-policy-window'))
+            ->assertOk()
+            ->assertJsonPath('is_relaxed', true)
+            ->assertJsonPath('active_relaxation_window.ends_at', $endsAt->copy()->setMicrosecond(0)->toISOString());
+    }
+
+    public function test_strict_blocking_resumes_at_the_window_end_time(): void
+    {
+        $this->travelTo(now()->setTime(10, 0));
+        TabPolicySchedule::create([
+            'starts_at' => now()->subMinute(),
+            'ends_at' => now(),
+        ]);
+
+        $this->assertFalse(TabPolicySchedule::isRelaxedNow());
+
+        TabPolicySchedule::current()->update([
+            'ends_at' => now()->addMinute(),
+        ]);
+
+        $this->assertTrue(TabPolicySchedule::isRelaxedNow());
     }
 
     public function test_tab_violation_logs_to_master_and_blocks_judge_labs_and_submissions(): void
@@ -197,6 +262,14 @@ class TabViolationTest extends TestCase
             'is_blocked' => true,
             'ip_address' => '127.0.0.1',
         ]);
+        $secondViolation = TabViolation::create([
+            'user_id' => $student->id,
+            'violation_type' => 'tab_switched',
+            'page_url' => '/labs/submit',
+            'details' => 'Browser tab hidden after switching tabs.',
+            'is_blocked' => true,
+            'ip_address' => '127.0.0.1',
+        ]);
 
         $this->actingAs($admin)
             ->get(route('activities.index'))
@@ -211,16 +284,21 @@ class TabViolationTest extends TestCase
             ->assertOk()
             ->assertSee('Browser Tab Policy Violations')
             ->assertSee('1 blocked student')
-            ->assertSee('Unblock Student');
+            ->assertSee('Unblock Tab Access')
+            ->assertSee(route('admin.tab-violations.unblock', $violation));
 
         $this->actingAs($admin)
-            ->from(route('activities.index'))
+            ->from(route('admin.copy-paste-control'))
             ->patch(route('admin.tab-violations.unblock', $violation))
-            ->assertRedirect(route('activities.index'))
+            ->assertRedirect(route('admin.copy-paste-control'))
             ->assertSessionHas('success');
 
         $this->assertDatabaseHas('tab_violations', [
             'id' => $violation->id,
+            'is_blocked' => false,
+        ]);
+        $this->assertDatabaseHas('tab_violations', [
+            'id' => $secondViolation->id,
             'is_blocked' => false,
         ]);
 
@@ -232,6 +310,8 @@ class TabViolationTest extends TestCase
         $this->actingAs($student)
             ->get(route('labs.index'))
             ->assertOk();
+
+        $this->get(route('labs.submit'))->assertOk();
 
         $this->actingAs($student)
             ->get(route('judge.index'))

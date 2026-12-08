@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\TabPolicySchedule;
 use App\Models\TabViolation;
 use App\Models\User;
 use App\Services\ActivityLogger;
@@ -12,10 +13,31 @@ use Illuminate\Validation\Rule;
 
 class TabViolationController extends Controller
 {
+    public function policyWindow(): JsonResponse
+    {
+        $schedule = TabPolicySchedule::current();
+
+        return response()->json([
+            'server_now' => now(config('app.timezone'))->toISOString(),
+            'is_relaxed' => TabPolicySchedule::isRelaxedNow(),
+            'active_relaxation_window' => $schedule ? [
+                'starts_at' => $schedule->starts_at?->toISOString(),
+                'ends_at' => $schedule->ends_at?->toISOString(),
+            ] : null,
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User && ! $user->isAdmin(), 403);
+
+        if (TabPolicySchedule::isRelaxedNow()) {
+            return response()->json([
+                'status' => 'relaxed',
+                'blocked' => false,
+            ]);
+        }
 
         $validated = $request->validate([
             'violation_type' => ['required', 'string', Rule::in([

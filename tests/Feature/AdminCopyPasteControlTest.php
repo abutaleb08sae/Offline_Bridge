@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\CopyPastePermission;
 use App\Models\JudgeProblem;
 use App\Models\ProblemBlock;
+use App\Models\TabPolicySchedule;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -245,5 +246,50 @@ class AdminCopyPasteControlTest extends TestCase
             'id' => $block->id,
             'is_blocked' => false,
         ]);
+    }
+
+    public function test_admin_can_set_a_quick_tab_relaxation_window_and_end_it_early(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->travelTo(now()->setTime(10, 0));
+
+        $this->actingAs($admin)
+            ->post(route('admin.copy-paste-control.tab-window'), [
+                'preset' => '60',
+                'reason' => 'Lab resource search',
+            ])
+            ->assertRedirect(route('admin.copy-paste-control'))
+            ->assertSessionHas('success');
+
+        $schedule = TabPolicySchedule::current();
+        $this->assertNotNull($schedule);
+        $this->assertEquals(60, $schedule->starts_at->diffInMinutes($schedule->ends_at));
+        $this->assertSame($admin->id, $schedule->created_by);
+        $this->assertTrue(TabPolicySchedule::isRelaxedNow());
+
+        $this->post(route('admin.copy-paste-control.tab-window.clear'))
+            ->assertRedirect(route('admin.copy-paste-control'));
+
+        $this->assertFalse(TabPolicySchedule::isRelaxedNow());
+    }
+
+    public function test_admin_can_schedule_custom_tab_relaxation_window(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->travelTo(now()->setTime(10, 0));
+
+        $this->actingAs($admin)
+            ->post(route('admin.copy-paste-control.tab-window'), [
+                'starts_at' => now()->addHour()->format('Y-m-d\TH:i'),
+                'ends_at' => now()->addHours(2)->format('Y-m-d\TH:i'),
+                'reason' => 'Scheduled reference period',
+            ])
+            ->assertRedirect(route('admin.copy-paste-control'));
+
+        $schedule = TabPolicySchedule::current();
+        $this->assertNotNull($schedule);
+        $this->assertTrue($schedule->starts_at->isFuture());
+        $this->assertSame('Scheduled reference period', $schedule->reason);
+        $this->assertFalse(TabPolicySchedule::isRelaxedNow());
     }
 }
