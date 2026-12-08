@@ -50,6 +50,8 @@
 
         let isUnloading = false;
         let navigatingUntil = 0;
+        let authorizedPdfUntil = 0;
+        let viewingAuthorizedPdf = false;
         let violationTriggered = false;
         let lockMessageEl = null;
         let retryButtonEl = null;
@@ -172,6 +174,7 @@
             if (!anchor) return;
 
             if (isAuthorizedPdfLink(anchor)) {
+                authorizedPdfUntil = Date.now() + 8000;
                 return;
             }
 
@@ -199,6 +202,7 @@
             if (violationTriggered || tabPolicyRelaxed || event.button !== 1) return;
             const anchor = event.target.closest('a[href]');
             if (anchor && isAuthorizedPdfLink(anchor)) {
+                authorizedPdfUntil = Date.now() + 8000;
                 return;
             }
             event.preventDefault();
