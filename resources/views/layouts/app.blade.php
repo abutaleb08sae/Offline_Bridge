@@ -190,6 +190,22 @@
             </div>
 
             <div class="topbar-right">
+                @if($isAdmin)
+                    @php($packetTracerLabMode = \App\Models\SiteSetting::isPacketTracerLabMode())
+                    <form action="{{ route('admin.copy-paste-control.packet-tracer-mode.toggle') }}" method="POST" style="margin: 0;">
+                        @csrf
+                        <button
+                            type="submit"
+                            class="btn {{ $packetTracerLabMode ? 'btn-primary' : 'btn-secondary' }}"
+                            title="Toggle Packet Tracer Lab Mode (disables tab violations site-wide)"
+                            style="padding: 0.35rem 0.75rem; font-size: var(--font-size-xs); border-radius: 999px; display: inline-flex; align-items: center; gap: 0.4rem; {{ $packetTracerLabMode ? 'background-color: #d97706; border-color: #d97706; color: #fff;' : '' }}"
+                        >
+                            <span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background-color: {{ $packetTracerLabMode ? '#fef3c7' : '#94a3b8' }};"></span>
+                            <span>PT Lab Mode: {{ $packetTracerLabMode ? 'ON' : 'OFF' }}</span>
+                        </button>
+                    </form>
+                @endif
+
                 <!-- Network Status Indicator -->
                 @php($isInternetOnline = \App\Services\SystemTelemetryService::checkInternetConnectivity())
                 <div class="network-status-badge">

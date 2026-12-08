@@ -19,7 +19,32 @@
     @php
         $tabPolicySchedule = $tabPolicySchedule ?? \App\Models\TabPolicySchedule::current();
         $isTabPolicyRelaxed = $isTabPolicyRelaxed ?? \App\Models\TabPolicySchedule::isRelaxedNow();
+        $isPacketTracerLabMode = $isPacketTracerLabMode ?? \App\Models\SiteSetting::isPacketTracerLabMode();
     @endphp
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Packet Tracer Lab Mode</h2>
+                <p class="card-subtitle">One-click site-wide toggle that disables tab violations while students work in Cisco Packet Tracer (independent of the timed window below).</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;">
+                @if($isPacketTracerLabMode)
+                    <span class="badge" style="background-color: var(--color-warning-bg, #fef3c7); color: var(--color-warning-text, #92400e);">
+                        PACKET TRACER LAB MODE ON — Tab Violations Disabled Site-Wide
+                    </span>
+                @else
+                    <span class="badge badge-neutral">PACKET TRACER LAB MODE OFF</span>
+                @endif
+                <form action="{{ route('admin.copy-paste-control.packet-tracer-mode.toggle') }}" method="POST" style="margin: 0;">
+                    @csrf
+                    <button type="submit" class="btn {{ $isPacketTracerLabMode ? 'btn-secondary' : 'btn-primary' }}" style="padding: 0.45rem 0.9rem; font-size: var(--font-size-xs); border-radius: 999px;">
+                        {{ $isPacketTracerLabMode ? 'Disable Packet Tracer Lab Mode' : 'Enable Packet Tracer Lab Mode' }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </section>
+
     <section class="card">
         <div class="card-header">
             <div>

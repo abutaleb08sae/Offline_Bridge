@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CopyPastePermission;
 use App\Models\JudgeProblem;
 use App\Models\ProblemBlock;
+use App\Models\SiteSetting;
 use App\Models\TabPolicySchedule;
 use App\Models\TabViolation;
 use App\Models\User;
@@ -54,6 +55,7 @@ class AdminCopyPasteControlController extends Controller
             'activeTabBlockCount' => TabViolation::activeUserCount(),
             'tabPolicySchedule' => TabPolicySchedule::current(),
             'isTabPolicyRelaxed' => TabPolicySchedule::isRelaxedNow(),
+            'isPacketTracerLabMode' => SiteSetting::isPacketTracerLabMode(),
         ]);
     }
 
@@ -100,6 +102,35 @@ class AdminCopyPasteControlController extends Controller
 
         return redirect()->route('admin.copy-paste-control')
             ->with('success', 'Tab policy relaxation window ended. Strict blocking is active.');
+    }
+
+    public function togglePacketTracerLabMode(Request $request): JsonResponse|RedirectResponse
+    {
+        $enabled = ! SiteSetting::isPacketTracerLabMode();
+        SiteSetting::setBool(SiteSetting::PACKET_TRACER_LAB_MODE, $enabled, $request->user()?->id);
+
+        $message = $enabled
+            ? 'Packet Tracer Lab Mode enabled. Tab violations are disabled site-wide.'
+            : 'Packet Tracer Lab Mode disabled. Normal tab violation enforcement restored.';
+
+        ActivityLogger::log(
+            'Packet Tracer Lab Mode',
+            $enabled
+                ? "Admin {$request->user()->name} enabled Packet Tracer Lab Mode (tab violations disabled site-wide)."
+                : "Admin {$request->user()->name} disabled Packet Tracer Lab Mode.",
+            $enabled ? 'warning' : 'info',
+            $request
+        );
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'packet_tracer_lab_mode' => $enabled,
+                'message' => $message,
+            ]);
+        }
+
+        return redirect()->back()->with('success', $message);
     }
 
     public function toggleProblemPermission(Request $request, User $user, JudgeProblem $problem): JsonResponse|RedirectResponse

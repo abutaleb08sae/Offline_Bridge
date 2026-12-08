@@ -1,7 +1,8 @@
 @if(auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->allow_tab_switch && !auth()->user()->isTabBlocked())
 @php
     $tabPolicySchedule = \App\Models\TabPolicySchedule::current();
-    $isTabPolicyRelaxed = \App\Models\TabPolicySchedule::isRelaxedNow();
+    $isPacketTracerLabMode = \App\Models\SiteSetting::isPacketTracerLabMode();
+    $isTabPolicyRelaxed = \App\Models\TabPolicySchedule::isRelaxedNow() || $isPacketTracerLabMode;
     $activeRelaxationWindow = $tabPolicySchedule ? [
         'starts_at' => $tabPolicySchedule->starts_at?->toISOString(),
         'ends_at' => $tabPolicySchedule->ends_at?->toISOString(),
@@ -17,6 +18,7 @@
         const userId = {{ (int) auth()->id() }};
         const isJudgePage = {{ request()->routeIs('judge.*') ? 'true' : 'false' }};
         const isTabPolicyRelaxed = @json($isTabPolicyRelaxed);
+        let packetTracerLabMode = @json($isPacketTracerLabMode);
         const initialPolicyServerNow = @json(now(config('app.timezone'))->toISOString());
         let policyClockOffsetMs = Date.parse(initialPolicyServerNow) - Date.now();
         let activeRelaxationWindow = @json($activeRelaxationWindow);
@@ -337,10 +339,10 @@
 
         const syncTabPolicyWindow = () => {
             const now = Date.now() + policyClockOffsetMs;
-            const shouldRelax = Number.isFinite(relaxationStartsAt)
+            const shouldRelax = packetTracerLabMode || (Number.isFinite(relaxationStartsAt)
                 && Number.isFinite(relaxationEndsAt)
                 && now >= relaxationStartsAt
-                && now < relaxationEndsAt;
+                && now < relaxationEndsAt);
 
             if (shouldRelax === tabPolicyRelaxed) return;
             tabPolicyRelaxed = shouldRelax;
@@ -400,6 +402,7 @@
                 if (!response.ok) throw new Error('Could not refresh tab policy window.');
                 const policy = await response.json();
                 policyClockOffsetMs = Date.parse(policy.server_now) - Date.now();
+                packetTracerLabMode = Boolean(policy.packet_tracer_lab_mode);
                 activeRelaxationWindow = policy.active_relaxation_window;
                 relaxationStartsAt = activeRelaxationWindow ? Date.parse(activeRelaxationWindow.starts_at || '') : NaN;
                 relaxationEndsAt = activeRelaxationWindow ? Date.parse(activeRelaxationWindow.ends_at || '') : NaN;

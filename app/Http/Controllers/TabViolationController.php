@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\SiteSetting;
 use App\Models\TabPolicySchedule;
 use App\Models\TabViolation;
 use App\Models\User;
@@ -16,10 +17,12 @@ class TabViolationController extends Controller
     public function policyWindow(): JsonResponse
     {
         $schedule = TabPolicySchedule::current();
+        $packetTracerLabMode = SiteSetting::isPacketTracerLabMode();
 
         return response()->json([
             'server_now' => now(config('app.timezone'))->toISOString(),
-            'is_relaxed' => TabPolicySchedule::isRelaxedNow(),
+            'packet_tracer_lab_mode' => $packetTracerLabMode,
+            'is_relaxed' => TabPolicySchedule::isRelaxedNow() || $packetTracerLabMode,
             'active_relaxation_window' => $schedule ? [
                 'starts_at' => $schedule->starts_at?->toISOString(),
                 'ends_at' => $schedule->ends_at?->toISOString(),
@@ -39,7 +42,7 @@ class TabViolationController extends Controller
             ]);
         }
 
-        if (TabPolicySchedule::isRelaxedNow()) {
+        if (TabPolicySchedule::isRelaxedNow() || SiteSetting::isPacketTracerLabMode()) {
             return response()->json([
                 'status' => 'relaxed',
                 'blocked' => false,

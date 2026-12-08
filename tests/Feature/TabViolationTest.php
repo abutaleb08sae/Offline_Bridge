@@ -351,4 +351,88 @@ class TabViolationTest extends TestCase
             ->get(route('judge.index'))
             ->assertOk();
     }
+
+    public function test_admin_can_toggle_packet_tracer_lab_mode_and_it_disables_tab_violations_independently(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = User::factory()->create(['role' => 'student']);
+
+        // Header and Control Center both display the Packet Tracer Lab Mode toggle
+        $this->actingAs($admin)
+            ->get(route('admin.copy-paste-control'))
+            ->assertOk()
+            ->assertSee('Packet Tracer Lab Mode')
+            ->assertSee('PT Lab Mode: OFF');
+
+        // Enable from any admin page (header toggle)
+        $this->actingAs($admin)
+            ->from(route('dashboard'))
+            ->post(route('admin.copy-paste-control.packet-tracer-mode.toggle'))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('success');
+
+        $this->actingAs($admin)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('PT Lab Mode: ON');
+
+        // Student guard & policy endpoint see packet_tracer_lab_mode=true even with no timed window
+        $this->actingAs($student)
+            ->getJson(route('tab-policy-window'))
+            ->assertOk()
+            ->assertJson([
+                'packet_tracer_lab_mode' => true,
+                'is_relaxed' => true,
+                'active_relaxation_window' => null,
+            ]);
+
+        $this->actingAs($student)
+            ->postJson(route('tab-violations.store'), [
+                'violation_type' => 'window_blur',
+                'page_url' => '/judge',
+                'details' => 'Switched to Cisco Packet Tracer.',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'status' => 'relaxed',
+                'blocked' => false,
+            ]);
+
+        $this->assertDatabaseCount('tab_violations', 0);
+
+        // Disable Packet Tracer Lab Mode -> strict blocking returns
+        $this->actingAs($admin)
+            ->from(route('admin.copy-paste-control'))
+            ->post(route('admin.copy-paste-control.packet-tracer-mode.toggle'))
+            ->assertRedirect(route('admin.copy-paste-control'))
+            ->assertSessionHas('success');
+
+        $this->actingAs($student)
+            ->getJson(route('tab-policy-window'))
+            ->assertOk()
+            ->assertJson([
+                'packet_tracer_lab_mode' => false,
+                'is_relaxed' => false,
+            ]);
+
+        $this->actingAs($student)
+            ->postJson(route('tab-violations.store'), [
+                'violation_type' => 'tab_switched',
+                'page_url' => '/labs/submit',
+                'details' => 'Switched browser tab.',
+            ])
+            ->assertCreated()
+            ->assertJson([
+                'blocked' => true,
+            ]);
+    }
+
+    public function test_non_admin_cannot_toggle_packet_tracer_lab_mode(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($student)
+            ->post(route('admin.copy-paste-control.packet-tracer-mode.toggle'))
+            ->assertForbidden();
+    }
 }

@@ -51,6 +51,8 @@ Route::middleware(['auth', 'admin'])->group(function () {
         ->name('admin.copy-paste-control.tab-window');
     Route::post('/admin/copy-paste-control/tab-window/clear', [AdminCopyPasteControlController::class, 'clearTabPolicyWindow'])
         ->name('admin.copy-paste-control.tab-window.clear');
+    Route::post('/admin/copy-paste-control/packet-tracer-mode/toggle', [AdminCopyPasteControlController::class, 'togglePacketTracerLabMode'])
+        ->name('admin.copy-paste-control.packet-tracer-mode.toggle');
     Route::post('/admin/copy-paste-control/users/{user}/problems/{problem}/toggle', [AdminCopyPasteControlController::class, 'toggleProblemPermission'])
         ->whereNumber('user')
         ->whereNumber('problem')
