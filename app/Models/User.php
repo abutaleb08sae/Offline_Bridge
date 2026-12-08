@@ -27,6 +27,7 @@ class User extends Authenticatable
         'status',
         'last_login_at',
         'allow_copy_paste',
+        'allow_tab_switch',
     ];
 
     /**
@@ -51,6 +52,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'last_login_at' => 'datetime',
             'allow_copy_paste' => 'boolean',
+            'allow_tab_switch' => 'boolean',
         ];
     }
 
@@ -77,6 +79,7 @@ class User extends Authenticatable
     public function isTabBlocked(): bool
     {
         return ! $this->isAdmin()
+            && ! $this->allow_tab_switch
             && $this->tabViolations()->where('is_blocked', true)->exists();
     }
 }

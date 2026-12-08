@@ -103,6 +103,7 @@
                         <th>Email Address</th>
                         <th>Role</th>
                         <th>COPY-PASTE PERMISSION</th>
+                        <th>ADDITIONAL OFFLINEBRIDGE TABS</th>
                         <th>Status</th>
                         <th>Last Login</th>
                         <th style="text-align: right; width: 170px;">Actions</th>
@@ -145,6 +146,23 @@
                                             aria-pressed="{{ $user->allow_copy_paste ? 'true' : 'false' }}"
                                             title="Click to {{ $user->allow_copy_paste ? 'disable' : 'enable' }} copy-paste">
                                             {{ $user->allow_copy_paste ? 'ON' : 'OFF' }}
+                                        </button>
+                                    </form>
+                                @else
+                                    <span style="color: var(--text-muted);">—</span>
+                                @endif
+                            </td>
+                            <td>
+                                @if($roleName !== 'admin')
+                                    <form action="{{ route('admin.users.toggle-tab-switch', $user->id) }}" method="POST" style="display: inline;">
+                                        @csrf
+                                        <button type="submit"
+                                            class="badge {{ $user->allow_tab_switch ? 'badge-success' : 'badge-neutral' }}"
+                                            style="border: 0; cursor: pointer; font-family: inherit; {{ $user->allow_tab_switch ? '' : 'background-color: var(--color-danger-bg); color: var(--color-danger-text);' }}"
+                                            aria-label="{{ $user->allow_tab_switch ? 'Disable' : 'Enable' }} additional OfflineBridge tabs for {{ $user->name }}"
+                                            aria-pressed="{{ $user->allow_tab_switch ? 'true' : 'false' }}"
+                                            title="Click to {{ $user->allow_tab_switch ? 'disable' : 'enable' }} additional OfflineBridge tabs">
+                                            {{ $user->allow_tab_switch ? 'ON' : 'OFF' }}
                                         </button>
                                     </form>
                                 @else

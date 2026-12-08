@@ -24,6 +24,7 @@ class UserManagementTest extends TestCase
         $this->assertContains('status', $fillable);
         $this->assertContains('last_login_at', $fillable);
         $this->assertContains('allow_copy_paste', $fillable);
+        $this->assertContains('allow_tab_switch', $fillable);
 
         $created = User::create([
             'name' => 'Test User',
@@ -37,7 +38,9 @@ class UserManagementTest extends TestCase
         $this->assertInstanceOf(CarbonInterface::class, $created->last_login_at);
         $this->assertEquals('active', $created->status);
         $this->assertFalse($created->fresh()->allow_copy_paste);
+        $this->assertFalse($created->fresh()->allow_tab_switch);
         $this->assertContains('allow_copy_paste', array_keys($created->getCasts()));
+        $this->assertContains('allow_tab_switch', array_keys($created->getCasts()));
     }
 
     public function test_login_updates_last_login_at_and_status(): void
@@ -104,6 +107,7 @@ class UserManagementTest extends TestCase
         $response->assertSee('Target Student');
         $response->assertSee('target@example.com');
         $response->assertSee('COPY-PASTE PERMISSION');
+        $response->assertSee('ADDITIONAL OFFLINEBRIDGE TABS');
         $response->assertSee('OFF');
         $response->assertSee('ACTIVE');
         $response->assertSee('1 day ago');
@@ -162,6 +166,47 @@ class UserManagementTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.users.toggle-copy-paste', $anotherAdmin))
+            ->assertNotFound();
+    }
+
+    public function test_admin_can_toggle_tab_switch_permission_for_a_student(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.users.toggle-tab-switch', $student))
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'allow_tab_switch' => true,
+                'message' => "Additional OfflineBridge tabs are now allowed for {$student->name}.",
+            ]);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'allow_tab_switch' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('users.index'))
+            ->post(route('admin.users.toggle-tab-switch', $student))
+            ->assertRedirect(route('users.index'))
+            ->assertSessionHas('success', "Additional OfflineBridge tabs are now restricted for {$student->name}.");
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'allow_tab_switch' => false,
+        ]);
+    }
+
+    public function test_tab_switch_permission_toggle_rejects_admin_users(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $anotherAdmin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.users.toggle-tab-switch', $anotherAdmin))
             ->assertNotFound();
     }
 

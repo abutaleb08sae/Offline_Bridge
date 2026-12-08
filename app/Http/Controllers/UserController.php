@@ -118,6 +118,31 @@ class UserController extends Controller
     }
 
     /**
+     * Toggle whether a non-admin user may switch browser tabs without triggering the tab policy.
+     */
+    public function toggleTabSwitch(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+        abort_if(strtolower($user->role ?? '') === 'admin', 404);
+
+        $user->allow_tab_switch = ! $user->allow_tab_switch;
+        $user->save();
+
+        $status = $user->allow_tab_switch ? 'allowed' : 'restricted';
+        $message = "Additional OfflineBridge tabs are now {$status} for {$user->name}.";
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'allow_tab_switch' => $user->allow_tab_switch,
+                'message' => $message,
+            ]);
+        }
+
+        return redirect()->back()->with('success', $message);
+    }
+
+    /**
      * Remove the specified user from storage.
      */
     public function destroy($id)

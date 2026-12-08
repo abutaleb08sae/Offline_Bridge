@@ -32,6 +32,13 @@ class TabViolationController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User && ! $user->isAdmin(), 403);
 
+        if ($user->allow_tab_switch) {
+            return response()->json([
+                'blocked' => false,
+                'message' => 'Additional OfflineBridge tabs are allowed for this user.',
+            ]);
+        }
+
         if (TabPolicySchedule::isRelaxedNow()) {
             return response()->json([
                 'status' => 'relaxed',

@@ -75,7 +75,7 @@ class UvaProblemImportTest extends TestCase
             ->assertDontSee('UVa PDF View')
             ->assertDontSee('HTML View')
             ->assertDontSee('data-problem-html')
-            ->assertSee(asset('storage/'.$problem->pdf_path), false);
+            ->assertSee(route('judge.problem.pdf', $problem->id), false);
 
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://onlinejudge.org/external/1/100.pdf');
         Http::assertSent(function (Request $request): bool {

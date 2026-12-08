@@ -86,6 +86,7 @@
 
         <div style="display: flex; gap: var(--space-2);">
             <button type="submit" class="btn btn-primary">Save Changes</button>
+            @include('judge.admin.partials.copy_paste_toggle', ['enabled' => old('copy_paste_enabled', $problem->copy_paste_enabled)])
             <a href="{{ route('judge.index') }}" class="btn btn-secondary">Cancel</a>
         </div>
     </form>

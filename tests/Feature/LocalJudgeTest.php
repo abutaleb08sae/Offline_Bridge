@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CopyPastePermission;
 use App\Models\JudgeProblem;
 use App\Models\JudgeSubmission;
 use App\Models\JudgeTestCase;
@@ -263,6 +264,10 @@ line two</pre>',
         ])->assertRedirect(route('judge.show', 1));
 
         $this->assertDatabaseHas('judge_problems', ['title' => 'Empty input sample']);
+        $this->assertDatabaseHas('judge_problems', [
+            'title' => 'Empty input sample',
+            'copy_paste_enabled' => true,
+        ]);
         $this->assertDatabaseHas('judge_test_cases', [
             'judge_problem_id' => 1,
             'input' => '',
@@ -285,6 +290,50 @@ line two</pre>',
         $this->get(route('judge.admin.submissions.show', $submission->id))
             ->assertOk()
             ->assertSee('int main() {}');
+    }
+
+    public function test_admin_can_block_copy_paste_for_all_students_on_a_problem(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)
+            ->get(route('judge.admin.problems.create'))
+            ->assertOk()
+            ->assertSee('Copy/paste: Allowed')
+            ->assertSee('Toggle copy/paste for students');
+
+        $this->post(route('judge.admin.problems.store'), [
+            'title' => 'Restricted clipboard problem',
+            'description' => 'Students cannot use copy/paste for this problem.',
+            'time_limit' => 2,
+            'memory_limit' => 256,
+            'copy_paste_enabled' => '0',
+            'test_cases' => [
+                ['input' => '1', 'expected_output' => '1'],
+            ],
+        ])->assertRedirect(route('judge.show', 1));
+
+        $problem = JudgeProblem::findOrFail(1);
+        $this->assertFalse($problem->copy_paste_enabled);
+
+        $student = User::factory()->create([
+            'role' => 'student',
+            'allow_copy_paste' => true,
+        ]);
+        CopyPastePermission::create([
+            'user_id' => $student->id,
+            'problem_id' => $problem->id,
+            'is_allowed' => true,
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('judge.show', $problem->id))
+            ->assertOk()
+            ->assertSee('Copy-paste is disabled for students. Please write your code manually.');
+
+        $this->actingAs($admin)
+            ->get(route('judge.show', $problem->id))
+            ->assertOk()
+            ->assertDontSee('Copy-paste is disabled for students. Please write your code manually.');
     }
 
     public function test_admin_can_edit_problem_and_synchronize_test_cases(): void
@@ -320,6 +369,7 @@ line two</pre>',
             'description' => 'Updated description.',
             'time_limit' => 3,
             'memory_limit' => 512,
+            'copy_paste_enabled' => '0',
             'test_cases' => [
                 [
                     'id' => $updatedCase->id,
@@ -341,6 +391,7 @@ line two</pre>',
             'description' => 'Updated description.',
             'time_limit' => 3,
             'memory_limit' => 512,
+            'copy_paste_enabled' => false,
         ]);
         $this->assertDatabaseHas('judge_test_cases', [
             'id' => $updatedCase->id,
@@ -443,6 +494,10 @@ line two</pre>',
             'email' => $admin->email,
             'password' => 'password',
         ])->assertRedirect(route('dashboard'));
+
+        $this->get(route('activities.stream'))
+            ->assertOk()
+            ->assertJsonStructure(['latest_id', 'count', 'activities']);
     }
 
     public function test_registration_creates_a_non_admin_user_and_signs_them_in(): void
@@ -481,6 +536,7 @@ line two</pre>',
             '/backup',
             '/admin/submissions',
             '/api/activities/stream',
+            '/api/telemetry/live',
         ] as $path) {
             $this->get($path)->assertRedirect(route('login'));
         }
@@ -503,6 +559,7 @@ line two</pre>',
             '/backup',
             '/admin/submissions',
             '/api/activities/stream',
+            '/api/telemetry/live',
         ] as $path) {
             $this->get($path)->assertForbidden();
         }

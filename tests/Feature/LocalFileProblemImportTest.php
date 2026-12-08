@@ -79,7 +79,7 @@ class LocalFileProblemImportTest extends TestCase
         $this->assertSame($pdfContents, Storage::disk('public')->get($problem->pdf_path));
         $this->get(route('judge.show', $problem->id))
             ->assertOk()
-            ->assertSee(asset('storage/'.$problem->pdf_path), false)
+            ->assertSee(route('judge.problem.pdf', $problem->id), false)
             ->assertSee('Submit Code');
         Http::assertSent(fn (Request $request): bool =>
             ($request['contents'][0]['parts'][1]['inlineData']['mimeType'] ?? null) === 'application/pdf'

@@ -12,17 +12,22 @@ class LandingPageTest extends TestCase
 
     public function test_guest_root_renders_clean_landing_page_without_removed_sections(): void
     {
-        $this->get('/')
+        $response = $this->get('/')
             ->assertOk()
             ->assertSee('OfflineBridge')
-            ->assertSee('What OfflineBridge handles in your lab')
-            ->assertSee('How the system works')
+            ->assertSee('Everything your classroom needs to keep moving')
+            ->assertSee('A local programming workflow for offline labs')
             ->assertSee(route('login'))
             ->assertSee(route('register'))
             ->assertDontSee('How to sign in')
             ->assertDontSee('EXTERNAL CDN USAGE')
             ->assertDontSee('MASTER HOST IP')
             ->assertDontSee('System Infrastructure Status');
+
+        $this->assertSame(
+            0,
+            preg_match("~<(?:script\\b[^>]*\\bsrc|link\\b[^>]*\\bhref)\\s*=\\s*[\"']https?://~i", $response->getContent())
+        );
     }
 
     public function test_authenticated_admin_and_student_still_render_their_dashboards_at_root(): void

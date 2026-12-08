@@ -5,17 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Dashboard') - OfflineBridge Master Control Panel</title>
-    
-    <!-- Local Plain CSS (No CDN / No Build Step) -->
-    <link rel="stylesheet" href="{{ url('css/app.css') }}">
 
-    <!-- Script to set initial theme immediately to prevent flash -->
     <script>
         (function() {
             const savedTheme = localStorage.getItem('offlinebridge_theme') || 'light';
+            const sidebarOpen = localStorage.getItem('offlinebridge_sidebar_open') === 'true';
             document.documentElement.setAttribute('data-theme', savedTheme);
+            document.documentElement.setAttribute('data-sidebar-open', String(sidebarOpen));
         })();
     </script>
+
+    <!-- Local Plain CSS (No CDN / No Build Step) -->
+    <link rel="stylesheet" href="{{ url('css/app.css') }}">
 </head>
 <body>
 
@@ -277,8 +278,13 @@
     function toggleSidebar() {
         const sidebar = document.getElementById('mainSidebar');
         const overlay = document.getElementById('sidebarOverlay');
-        sidebar.classList.toggle('open');
-        overlay.classList.toggle('active');
+        const isOpen = sidebar.classList.toggle('open');
+        overlay.classList.toggle('active', isOpen);
+        localStorage.setItem('offlinebridge_sidebar_open', String(isOpen));
+        document.documentElement.setAttribute('data-sidebar-open', String(isOpen));
+
+        const toggleButton = document.querySelector('.sidebar-toggle-btn');
+        if (toggleButton) toggleButton.setAttribute('aria-expanded', String(isOpen));
     }
 
     // Theme Toggle Persistence
@@ -357,6 +363,23 @@
     document.addEventListener('DOMContentLoaded', () => {
         const activeTheme = document.documentElement.getAttribute('data-theme') || 'light';
         updateThemeIcon(activeTheme);
+
+        const sidebar = document.getElementById('mainSidebar');
+        const overlay = document.getElementById('sidebarOverlay');
+        const sidebarOpen = document.documentElement.getAttribute('data-sidebar-open') === 'true';
+        sidebar.classList.toggle('open', sidebarOpen);
+        overlay.classList.toggle('active', sidebarOpen);
+
+        const toggleButton = document.querySelector('.sidebar-toggle-btn');
+        if (toggleButton) toggleButton.setAttribute('aria-expanded', String(sidebarOpen));
+
+        const sidebarNav = document.querySelector('.sidebar-nav');
+        const savedScroll = Number(sessionStorage.getItem('offlinebridge_sidebar_scroll'));
+        if (sidebarNav && Number.isFinite(savedScroll)) sidebarNav.scrollTop = savedScroll;
+
+        window.addEventListener('pagehide', () => {
+            if (sidebarNav) sessionStorage.setItem('offlinebridge_sidebar_scroll', String(sidebarNav.scrollTop));
+        });
     });
 </script>
 

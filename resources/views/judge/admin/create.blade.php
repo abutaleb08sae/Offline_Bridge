@@ -19,7 +19,6 @@
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--space-4); align-items: start;">
     <details class="card" id="problemImport" open>
         <summary style="cursor: pointer; font-weight: 600;">Auto-Generate an Original Problem from a Link (LeetCode / Codeforces / Online Judge)</summary>
-        <p style="color: var(--text-muted);">Only public page title and summary metadata are sent to Gemini. It creates a new problem in original wording with generated test cases; source statements and sample cases are not copied. Review the draft before sharing.</p>
         <form method="POST" action="{{ route('judge.admin.problems.import') }}" data-import-form style="display: flex; flex-direction: column; gap: var(--space-3);">
             @csrf
             <div>
@@ -47,7 +46,6 @@
 
     <details class="card" id="uvaPdfImport" open>
         <summary style="cursor: pointer; font-weight: 600;">Auto-Generate a PDF Contest Problem from a Link (UVa Online Judge / PDF)</summary>
-        <p style="color: var(--text-muted);">Import an official UVa problem or a direct PDF link, then review the generated judge test cases before sharing.</p>
         <form method="POST" action="{{ route('judge.admin.problems.importPdfUrl') }}" style="display: flex; flex-direction: column; gap: var(--space-3);">
             @csrf
             <div>
@@ -73,7 +71,6 @@
 
     <details class="card" id="localFileImport" open>
         <summary style="cursor: pointer; font-weight: 600;">Auto-Generate a PDF Contest Problem from Local File (Upload PDF / Image from PC)</summary>
-        <p style="color: var(--text-muted);">Upload a problem statement from your computer, then review the generated judge test cases before sharing.</p>
         <form method="POST" action="{{ route('judge.admin.problems.importLocalFile') }}" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: var(--space-3);">
             @csrf
             <div>
@@ -158,8 +155,9 @@
             <button class="btn btn-secondary" type="button" id="addTestCase" style="margin-top: var(--space-3);">Add test case</button>
         </section>
 
-        <div>
+        <div style="display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;">
             <button type="submit" class="btn btn-primary">Create problem</button>
+            @include('judge.admin.partials.copy_paste_toggle', ['enabled' => old('copy_paste_enabled', true)])
         </div>
     </form>
 </div>

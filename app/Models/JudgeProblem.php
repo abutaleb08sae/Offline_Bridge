@@ -15,6 +15,7 @@ class JudgeProblem extends Model
         'memory_limit',
         'start_time',
         'end_time',
+        'copy_paste_enabled',
         'pdf_path',
         'images',
     ];
@@ -24,6 +25,7 @@ class JudgeProblem extends Model
         return [
             'start_time' => 'datetime',
             'end_time' => 'datetime',
+            'copy_paste_enabled' => 'boolean',
             'images' => 'array',
         ];
     }
@@ -67,8 +69,8 @@ class JudgeProblem extends Model
     public function isCopyPasteAllowedFor(User $user): bool
     {
         return $user->isAdmin()
-            || $user->allow_copy_paste
-            || $this->hasProblemSpecificCopyPastePermission($user);
+            || ($this->copy_paste_enabled
+                && ($user->allow_copy_paste || $this->hasProblemSpecificCopyPastePermission($user)));
     }
 
     public function isUpcoming(?Carbon $now = null): bool

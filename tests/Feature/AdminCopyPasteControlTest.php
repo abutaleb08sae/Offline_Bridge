@@ -61,7 +61,7 @@ class AdminCopyPasteControlTest extends TestCase
             ->assertSee('Global Copy-Paste')
             ->assertSee('Manage Problems')
             ->assertSee('Filter problems')
-            ->assertSee('Global Copy-Paste is currently ON (all problems allowed). Turn Global OFF to restrict specific problems.')
+            ->assertSee('Global Copy-Paste is ON for enabled problems. Problem-level blocks still apply.')
             ->assertSee('data-details-row hidden', false)
             ->assertSee('Unblock</button>', false)
             ->assertSee('Unblock &amp; Allow Copy-Paste', false);

@@ -166,17 +166,22 @@ graph TB
    ```
 
 6. **Start the Master Controller Server**:
-   ```bash
-   # Run on localhost
-   php artisan serve --port=8000
+   On Windows, run the included PowerShell launcher from the repository root. It shows detected workstation-accessible IPv4 addresses and starts Laravel on all network interfaces. It does not modify firewall rules:
+   ```powershell
+   .\deploy\start-master-server.ps1 -Port 8000
+   ```
 
-   # Or bind to your LAN IP so other workstations can access it:
+   Or start the server directly:
+   ```bash
+   # Bind to the LAN interfaces so other workstations can access it:
    php artisan serve --host=0.0.0.0 --port=8000
    ```
+   Allow inbound TCP port 8000 on the Master PC's private-network firewall profile if required. Do not expose the development server to the public internet.
 
 7. **Access OfflineBridge**:
    - On the Master PC: `http://127.0.0.1:8000`
    - On Student Workstations: `http://<MASTER_PC_LAN_IP>:8000` (e.g., `http://192.168.1.1:8000`)
+   - Student devices need only a browser and LAN access; the app's frontend assets are served by the Master PC. Install PHP dependencies and initialize the Master PC before disconnecting it from the internet.
 
 ---
 
@@ -198,6 +203,10 @@ graph TB
 ### Local Judge Setup
 
 The web application does not execute submitted code on the Master PC. To enable judging, configure a trusted Windows VM runner executable in `JUDGE_VM_RUNNER`. The executable must receive one JSON request from standard input when invoked with `--json-stdin`, run the submission in a disposable isolated Windows VM, and write one JSON response to standard output. The runner protocol version is `1`; requests include the language, source, resource limits, and test cases. Responses must include `protocol_version: 1`, a supported `verdict`, and optional string `details`. Until a valid runner is configured, submissions are saved as **Runner Unavailable** without execution.
+
+Student browsers use the Master PC for all application assets and do not need internet access. Optional imports from online problem sites and Gemini-based parsing require internet access and any required API key on the Master PC; in a fully isolated lab, upload local resources or create problems manually. Local judging uses the configured VM runner.
+
+The browser tab policy detects additional OfflineBridge tabs in the same browser profile and intercepted new-tab links or shortcuts. A web page cannot tell whether the student switched to VS Code, another desktop application, or a different browser such as Chrome or Firefox; detecting or preventing that requires managed browser extensions or OS-level kiosk/client software.
 
 ```powershell
 php artisan migrate
@@ -275,8 +284,8 @@ To allow student workstations in the lab to access the Master Control Panel, ens
 php artisan serve --host=0.0.0.0 --port=8000
 ```
 
-### Air-Gap Enforcement
-In [`.env`](file:///.env), ensure the application is configured to run fully isolated:
+### Offline Operation
+Set deployment-safe values in `.env` on the Master PC. The following keeps sessions, cache, and queued work local without requiring a separate service or additional database tables:
 ```ini
 APP_ENV=local
 APP_DEBUG=false
@@ -286,9 +295,9 @@ DB_PORT=3306
 DB_DATABASE=offline_bridge
 DB_USERNAME=root
 DB_PASSWORD=
-SESSION_DRIVER=database
-CACHE_STORE=database
-QUEUE_CONNECTION=database
+SESSION_DRIVER=file
+CACHE_STORE=file
+QUEUE_CONNECTION=sync
 ```
 
 ---

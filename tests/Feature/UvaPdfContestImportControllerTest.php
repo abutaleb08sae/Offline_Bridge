@@ -87,7 +87,7 @@ class UvaPdfContestImportControllerTest extends TestCase
         $this->assertSame($pdfContents, Storage::disk('public')->get($problem->pdf_path));
         $this->get(route('judge.show', $problem->id))
             ->assertOk()
-            ->assertSee(asset('storage/'.$problem->pdf_path), false)
+            ->assertSee(route('judge.problem.pdf', $problem->id), false)
             ->assertDontSee('UVa PDF View')
             ->assertDontSee('HTML View')
             ->assertDontSee('data-problem-html')

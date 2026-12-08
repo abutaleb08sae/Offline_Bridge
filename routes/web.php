@@ -70,6 +70,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('/users/{id}/toggle-copy-paste', [UserController::class, 'toggleCopyPaste'])
         ->whereNumber('id')
         ->name('admin.users.toggle-copy-paste');
+    Route::post('/users/{id}/toggle-tab-switch', [UserController::class, 'toggleTabSwitch'])
+        ->whereNumber('id')
+        ->name('admin.users.toggle-tab-switch');
     Route::delete('/users/{id}', [UserController::class, 'destroy'])->whereNumber('id')->name('users.destroy');
     Route::match(['post', 'patch'], '/problem-blocks/{problemBlock}/unblock', [JudgeProblemViolationController::class, 'unblock'])
         ->whereNumber('problemBlock')
@@ -195,12 +198,14 @@ Route::get('/api/activities/stream', function (Request $request) {
             ];
         }),
     ]);
-})->name('activities.stream');
+})->middleware(['auth', 'admin'])->name('activities.stream');
 
 /*
 |--------------------------------------------------------------------------
 | Live Real-Time Telemetry & Workstation Heartbeat APIs
 |--------------------------------------------------------------------------
 */
-Route::get('/api/telemetry/live', [NavigationController::class, 'liveTelemetry'])->name('telemetry.live');
+Route::get('/api/telemetry/live', [NavigationController::class, 'liveTelemetry'])
+    ->middleware(['auth', 'admin'])
+    ->name('telemetry.live');
 Route::match(['get', 'post'], '/api/client/heartbeat', [NavigationController::class, 'clientHeartbeat'])->name('client.heartbeat');

@@ -46,7 +46,9 @@ class TabViolationTest extends TestCase
             ->get(route('labs.submit'))
             ->assertOk()
             ->assertSee('/tab-violations', false)
-            ->assertSee('BroadcastChannel', false);
+            ->assertSee('BroadcastChannel', false)
+            ->assertSee('const isJudgePage = false;', false)
+            ->assertSee('visibilitychange', false);
     }
 
     public function test_admin_is_exempt_from_tab_guard_and_cannot_report_tab_violation(): void
@@ -124,6 +126,38 @@ class TabViolationTest extends TestCase
         ]);
 
         $this->assertTrue(TabPolicySchedule::isRelaxedNow());
+    }
+
+    public function test_tab_switch_permission_disables_guard_and_bypasses_existing_blocks(): void
+    {
+        $student = User::factory()->create([
+            'role' => 'student',
+            'allow_tab_switch' => true,
+        ]);
+        TabViolation::create([
+            'user_id' => $student->id,
+            'violation_type' => 'tab_switched',
+            'is_blocked' => true,
+            'ip_address' => '127.0.0.1',
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee(route('tab-violations.store'), false);
+
+        $this->postJson(route('tab-violations.store'), [
+            'violation_type' => 'tab_switched',
+            'page_url' => '/dashboard',
+        ])
+            ->assertOk()
+            ->assertJson([
+                'blocked' => false,
+                'message' => 'Additional OfflineBridge tabs are allowed for this user.',
+            ]);
+
+        $this->assertDatabaseCount('tab_violations', 1);
+        $this->assertFalse($student->fresh()->isTabBlocked());
     }
 
     public function test_tab_violation_logs_to_master_and_blocks_judge_labs_and_submissions(): void
@@ -282,7 +316,7 @@ class TabViolationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.copy-paste-control'))
             ->assertOk()
-            ->assertSee('Browser Tab Policy Violations')
+            ->assertSee('Additional OfflineBridge Tab Violations')
             ->assertSee('1 blocked student')
             ->assertSee('Unblock Tab Access')
             ->assertSee(route('admin.tab-violations.unblock', $violation));

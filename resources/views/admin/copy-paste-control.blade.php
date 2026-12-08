@@ -163,8 +163,8 @@
     <section class="card">
         <div class="card-header">
             <div>
-                <h2 class="card-title">Browser Tab Policy Violations</h2>
-                <p class="card-subtitle">Students blocked from Lab Tasks and Judge after opening unauthorized browser tabs or switching tabs.</p>
+                <h2 class="card-title">Additional OfflineBridge Tab Violations</h2>
+                <p class="card-subtitle">Students blocked from Lab Tasks and Judge after opening a second OfflineBridge tab or attempting an unauthorized new-tab link.</p>
             </div>
             <span class="badge {{ ($activeTabBlockCount ?? 0) > 0 ? 'badge-danger' : 'badge-success' }}">
                 {{ $activeTabBlockCount ?? 0 }} blocked {{ \Illuminate\Support\Str::plural('student', $activeTabBlockCount ?? 0) }}
@@ -235,7 +235,7 @@
         <div class="card-header">
             <div>
                 <h2 class="card-title">Student Copy-Paste Permissions Matrix</h2>
-                <p class="card-subtitle">Global ON permits copy-paste on every problem. When global is OFF, turn ON individual problem exceptions.</p>
+                <p class="card-subtitle">Global ON permits copy-paste on enabled problems. Global OFF requires individual problem exceptions; problem blocks still apply.</p>
             </div>
         </div>
 
@@ -297,7 +297,7 @@
                             <td colspan="3" style="background: var(--surface-muted, #f8fafc);">
                                 <div style="display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2);">
                                     @if($student->allow_copy_paste)
-                                        <p style="margin: 0; color: var(--text-muted); font-size: var(--font-size-sm);">Global Copy-Paste is currently ON (all problems allowed). Turn Global OFF to restrict specific problems.</p>
+                                        <p style="margin: 0; color: var(--text-muted); font-size: var(--font-size-sm);">Global Copy-Paste is ON for enabled problems. Problem-level blocks still apply.</p>
                                     @endif
 
                                     @if($problems->isNotEmpty())

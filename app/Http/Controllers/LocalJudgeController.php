@@ -75,6 +75,7 @@ class LocalJudgeController extends Controller
             'memory_limit' => ['required', 'integer', 'min:64', 'max:512'],
             'start_time' => ['nullable', 'date'],
             'end_time' => ['nullable', 'date'],
+            'copy_paste_enabled' => ['sometimes', 'boolean'],
             'test_cases' => ['required', 'array', 'min:1', 'max:100'],
             'test_cases.*' => ['required', 'array:input,expected_output'],
             'test_cases.*.input' => ['present', 'nullable', 'string', 'max:65535'],
@@ -89,6 +90,7 @@ class LocalJudgeController extends Controller
                 'memory_limit' => $validated['memory_limit'],
                 'start_time' => $validated['start_time'] ?? null,
                 'end_time' => $validated['end_time'] ?? null,
+                'copy_paste_enabled' => $validated['copy_paste_enabled'] ?? true,
             ]);
 
             $problem->testCases()->createMany(array_map(static fn (array $testCase): array => [
@@ -178,6 +180,7 @@ class LocalJudgeController extends Controller
             'memory_limit' => ['required', 'integer', 'min:64', 'max:512'],
             'start_time' => ['nullable', 'date'],
             'end_time' => ['nullable', 'date'],
+            'copy_paste_enabled' => ['sometimes', 'boolean'],
             'test_cases' => ['required', 'array', 'min:1', 'max:100'],
             'test_cases.*' => ['required', 'array:id,input,expected_output'],
             'test_cases.*.id' => ['nullable', 'integer', 'distinct', 'exists:judge_test_cases,id'],
@@ -205,6 +208,7 @@ class LocalJudgeController extends Controller
                 'memory_limit' => $validated['memory_limit'],
                 'start_time' => $validated['start_time'] ?? null,
                 'end_time' => $validated['end_time'] ?? null,
+                'copy_paste_enabled' => $validated['copy_paste_enabled'] ?? $problem->copy_paste_enabled,
             ]);
 
             foreach ($testCases as $testCase) {

@@ -1,4 +1,4 @@
-@if(auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->isTabBlocked())
+@if(auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->allow_tab_switch && !auth()->user()->isTabBlocked())
 @php
     $tabPolicySchedule = \App\Models\TabPolicySchedule::current();
     $isTabPolicyRelaxed = \App\Models\TabPolicySchedule::isRelaxedNow();
@@ -50,8 +50,6 @@
 
         let isUnloading = false;
         let navigatingUntil = 0;
-        let authorizedPdfUntil = 0;
-        let viewingAuthorizedPdf = false;
         let violationTriggered = false;
         let lockMessageEl = null;
         let retryButtonEl = null;
@@ -104,7 +102,7 @@
 
             const message = document.createElement('p');
             message.style.cssText = 'margin:0 0 1.25rem;line-height:1.6;color:#e2e8f0;';
-            message.textContent = 'Opening another tab or leaving the authorized window is restricted. Recording violation and locking Lab & Judge access...';
+            message.textContent = 'Opening another OfflineBridge tab or an unauthorized new tab is restricted. Recording violation and locking Lab & Judge access...';
 
             const retry = document.createElement('button');
             retry.type = 'button';
@@ -174,7 +172,6 @@
             if (!anchor) return;
 
             if (isAuthorizedPdfLink(anchor)) {
-                authorizedPdfUntil = Date.now() + 8000;
                 return;
             }
 
@@ -202,7 +199,6 @@
             if (violationTriggered || tabPolicyRelaxed || event.button !== 1) return;
             const anchor = event.target.closest('a[href]');
             if (anchor && isAuthorizedPdfLink(anchor)) {
-                authorizedPdfUntil = Date.now() + 8000;
                 return;
             }
             event.preventDefault();
@@ -216,7 +212,7 @@
             navigatingUntil = Date.now() + 8000;
         }, true);
 
-        // 4. Intercept new-tab / tab-switch keyboard shortcuts
+        // 4. Intercept browser tab shortcuts when the browser sends them to the page
         document.addEventListener('keydown', (event) => {
             syncTabPolicyWindow();
             if (violationTriggered || tabPolicyRelaxed || event.repeat) return;
